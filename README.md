@@ -164,11 +164,13 @@ Issue Form  ──►  content-from-issue.yml  ──►  scripts/issue_to_conte
    News, Events, Tools, or Papers pages).
 2. Pick a form — **Add a News post / Event / Paper / Tool**.
 3. Fill in the fields. Choose **tags from the dropdowns** (no need to know the
-   `facet.Value` codes) and **drag-and-drop images** into the image field.
+   `facet.Value` codes) and **drag-and-drop images** into the image field, or
+   straight into the body text where they should appear.
    - **Papers:** paste a **DOI** and leave the rest blank — title, authors, year,
      journal, and abstract are fetched automatically.
-4. Submit. A workflow drafts the page (importing your image) and opens a Pull
-   Request, then links it back on your issue. A maintainer reviews and merges.
+4. Submit. A workflow drafts the page (importing your images) and opens a Pull
+   Request, then links it back on your issue with a count of the images it
+   imported. A maintainer reviews and merges.
 
 Basic Markdown for the body fields: `**bold**`, `*italic*`,
 `[link](https://example.org)`, `## Subheading`, and `- ` for bullet lists.
@@ -193,7 +195,10 @@ Each contribution PR adds one file under `content/<section>/` (plus any image
 under `static/img/<section>/`). Check the front matter, the mapped `tags`, and
 the image, then **merge to publish**. Edit the PR branch directly if small tweaks
 are needed. Editing the originating issue re-runs the workflow and updates the
-same PR (the branch name is stable: `content/<type>-issue-<n>`).
+same PR (the branch name is stable: `content/<type>-issue-<n>`). To rebuild a PR
+without touching the issue, run **Actions → Content from issue → Run workflow**
+with the issue number. The PR body and the bot's comment say how many images were
+imported (`Imported 3 of 3 images.`); a ⚠️ there means one could not be downloaded.
 
 ### Running the scripts by hand
 
@@ -205,8 +210,12 @@ python3 scripts/import_papers.py
 # Build a single content file from issue-form JSON (what the workflow runs):
 ISSUE_JSON='{"title":"…","summary":"…","body":"…","tags_topic":"Research"}' \
   CONTENT_TYPE=news ISSUE_NUMBER=0 python3 scripts/issue_to_content.py
+
+# Unit tests for the issue-form importer (no network; CI runs them on every
+# change under scripts/):
+python3 -m unittest discover -s scripts/tests
 ```
-Both use only `pyyaml` and the standard library.
+All use only `pyyaml` and the standard library.
 
 ### Adding a new tag value to the dropdowns
 

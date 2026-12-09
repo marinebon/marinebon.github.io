@@ -1,0 +1,24 @@
+name: Test scripts
+
+# unit tests for the python helpers behind the contribution pipeline
+# (scripts/tests/); no network, pyyaml + stdlib only.
+on:
+  push:
+    branches: ["main"]
+    paths: ["scripts/**", ".github/workflows/test-scripts.yml"]
+  pull_request:
+    paths: ["scripts/**", ".github/workflows/test-scripts.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install --quiet pyyaml
+      - run: python3 -m unittest discover -s scripts/tests -v

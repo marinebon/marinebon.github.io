@@ -7,3 +7,5 @@ static/pagefind/
 
 # ubuntu backup files
 *~
+# python bytecode from running the helper scripts / their tests
+__pycache__/

@@ -29,12 +29,12 @@ body:
     id: body
     attributes:
       label: Description (optional)
-      description: A fuller description in Markdown — what it does, who it's for, how to use it.
+      description: A fuller description in Markdown — what it does, who it's for, how to use it. Drag-and-drop images right where they should appear in the text.
   - type: textarea
     id: image
     attributes:
       label: Screenshot / logo (optional)
-      description: Drag-and-drop one image here. It becomes the tool's card image.
+      description: Drag-and-drop the card image here. Any extra images dropped here are added after the description. With none, the first image in the Description is used.
   - type: textarea
     id: links
     attributes:
@@ -114,5 +114,5 @@ body:
     attributes:
       value: |
         ### What happens next
-        A workflow opens a Pull Request with the new tool page (importing your image)
+        A workflow opens a Pull Request with the new tool page (importing your images)
         and links it here for a maintainer to review and merge.
