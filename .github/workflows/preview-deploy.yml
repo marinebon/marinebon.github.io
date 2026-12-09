@@ -1,0 +1,246 @@
+name: Preview deploy
+
+# second half of the pull-request preview (docs/previews.md): publish what "Preview build"
+# built to a preview-only host (Cloudflare Pages, direct upload) at
+# https://pr-<n>.<project>.pages.dev, then say so on the pull request, on the issue it
+# came from, and as a "Deploy preview" commit status (which the content editor reads to
+# offer "View Preview" on an entry).
+#
+# this half holds the Cloudflare token, so it never checks out or runs anything from the
+# pull request. it runs from main, takes the built files as an artifact, drops the few
+# files the host would act on, and uploads the rest. which pull request a build belongs to
+# is worked out from the event, never from the artifact.
+#
+# needs (Settings -> Secrets and variables -> Actions), and does nothing until they exist:
+#   secrets    CLOUDFLARE_API_TOKEN (Account / Cloudflare Pages / Edit), CLOUDFLARE_ACCOUNT_ID
+#   variable   PREVIEW_PROJECT, the Pages project name (default: marinebon-preview)
+on:
+  workflow_run:
+    workflows: ["Preview build"]
+    types: [completed]
+  # closing a pull request takes its preview down. pull_request_target so a fork's pull
+  # request is covered too; safe here because this job checks out nothing.
+  pull_request_target:
+    types: [closed]
+
+permissions: {}
+
+env:
+  PROJECT: ${{ vars.PREVIEW_PROJECT || 'marinebon-preview' }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  REPO: ${{ github.repository }}
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read          # fetch the artifact of the build run
+      pull-requests: write   # comment on the pull request
+      issues: write          # comment on the issue a generated pull request came from
+      statuses: write        # the "Deploy preview" commit status
+    concurrency:
+      group: preview-deploy-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}-${{ github.event.workflow_run.display_title }}
+      cancel-in-progress: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Is the preview host set up?
+        id: cfg
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No preview deployed: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set (docs/previews.md)."
+          fi
+
+      - name: Find the pull request
+        id: pr
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          # everything from the event goes through the environment, never into the script text
+          EVENT:      ${{ github.event.workflow_run.event }}
+          TITLE:      ${{ github.event.workflow_run.display_title }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA:   ${{ github.event.workflow_run.head_sha }}
+        run: |
+          number=""
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            # a manual run comes from this repository's own workflow file, started by someone
+            # with write access (or by "Content from issue"), so its title can be trusted
+            if [[ "$TITLE" =~ ^Preview\ build\ for\ \#([0-9]+)$ ]]; then number="${BASH_REMATCH[1]}"; fi
+          elif [ "$EVENT" = "pull_request" ]; then
+            # a fork's run can put anything in its title or its artifact, so find the open
+            # pull request by where the run came from and the exact commit it built
+            number=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f per_page=100 \
+                       -f head="$HEAD_OWNER:$HEAD_BRANCH" |
+                     jq -r --arg sha "$HEAD_SHA" '[.[] | select(.head.sha == $sha)][0].number // empty')
+          fi
+          if [ -z "$number" ]; then
+            echo "::notice::No open pull request matches this build (it may have moved on or closed); nothing to deploy."
+            exit 0
+          fi
+          gh api "repos/$REPO/pulls/$number" > "$RUNNER_TEMP/pr.json"
+          if [ "$(jq -r .state "$RUNNER_TEMP/pr.json")" != "open" ]; then
+            echo "::notice::Pull request #$number is not open; nothing to deploy."
+            exit 0
+          fi
+          sha=$(jq -r .head.sha "$RUNNER_TEMP/pr.json")
+          # a generated pull request (branch content/<type>-issue-<n> in this repository)
+          # also gets the link on the issue its contributor is watching
+          issue=""
+          ref=$(jq -r .head.ref "$RUNNER_TEMP/pr.json")
+          if [ "$(jq -r '.head.repo.full_name // ""' "$RUNNER_TEMP/pr.json")" = "$REPO" ] &&
+             [[ "$ref" =~ ^content/[a-z-]+-issue-([0-9]+)$ ]]; then
+            issue="${BASH_REMATCH[1]}"
+          fi
+          {
+            echo "number=$number"
+            echo "sha=$sha"
+            echo "issue=$issue"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Fetch the built site
+        id: site
+        if: steps.pr.outputs.number
+        continue-on-error: true   # a build that failed before the upload has no artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: preview-site
+          path: site
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Keep only plain files
+        id: clean
+        if: steps.pr.outputs.number && steps.site.outcome == 'success'
+        run: |
+          test -f site/index.html
+          cd site
+          # the pull request's files are served, never run: drop what Cloudflare Pages
+          # would execute or route by, and anything that is not a regular file
+          rm -rf _worker.js _routes.json _redirects functions
+          find . -type l -delete
+          # previews are for reviewers, not for search engines
+          printf '/*\n  X-Robots-Tag: noindex\n' > _headers
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to the preview host
+        id: deploy
+        if: steps.clean.outputs.ok == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: >-
+            pages deploy site
+            --project-name=${{ env.PROJECT }}
+            --branch=pr-${{ steps.pr.outputs.number }}
+            --commit-hash=${{ steps.pr.outputs.sha }}
+            --commit-message=pull-request-${{ steps.pr.outputs.number }}
+            --commit-dirty=true
+
+      - name: Tell the pull request
+        if: steps.deploy.outcome == 'success'
+        env:
+          NUMBER: ${{ steps.pr.outputs.number }}
+          SHA:    ${{ steps.pr.outputs.sha }}
+          ISSUE:  ${{ steps.pr.outputs.issue }}
+          ALIAS:  ${{ steps.deploy.outputs.pages-deployment-alias-url }}
+          BUILD_OK:  ${{ github.event.workflow_run.conclusion == 'success' }}
+          BUILD_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          url="${ALIAS:-https://pr-$NUMBER.$PROJECT.pages.dev}"
+          url="${url%/}"
+
+          # the pages this pull request adds or changes, as links into the preview.
+          # file names come from the pull request, so only plain content paths are used.
+          pages=$(gh api --paginate "repos/$REPO/pulls/$NUMBER/files" \
+                    --jq '.[] | select(.status != "removed") | .filename' |
+                  grep -E '^content/[a-z0-9-]+/[A-Za-z0-9_-]+\.md$' | head -n 12 |
+                  while IFS=/ read -r _ section file; do
+                    slug=$(printf '%s' "${file%.md}" | tr '[:upper:]' '[:lower:]')
+                    if [ "$slug" = "_index" ]; then path="/$section/"; else path="/$section/$slug/"; fi
+                    echo "- [$path]($url$path)"
+                  done || true)
+          first=$(printf '%s\n' "$pages" | sed -n '1s/.*(\(.*\))$/\1/p')
+
+          # one comment per pull request (or issue), rewritten on every build
+          say() {  # say <issue or pull request number> <body file>
+            local id
+            id=$(gh api --paginate "repos/$REPO/issues/$1/comments" \
+                   --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview-deploy -->"))) | .id' | head -n 1)
+            if [ -n "$id" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@"$2" > /dev/null
+            else
+              gh api "repos/$REPO/issues/$1/comments" -F body=@"$2" > /dev/null
+            fi
+          }
+
+          {
+            echo "<!-- preview-deploy -->"
+            echo "### 🔎 Preview of this pull request"
+            echo
+            echo "**$url/**"
+            if [ -n "$pages" ]; then
+              echo
+              echo "Pages it adds or changes:"
+              echo
+              echo "$pages"
+            fi
+            if [ "$BUILD_OK" != "true" ]; then
+              echo
+              echo "⚠️ The build finished with a problem (usually a broken internal link): $BUILD_URL"
+            fi
+            echo
+            echo "Built from \`${SHA:0:7}\`. It is rebuilt whenever the pull request changes and removed when it closes. Search engines are told not to index it."
+          } > "$RUNNER_TEMP/comment.md"
+          say "$NUMBER" "$RUNNER_TEMP/comment.md"
+
+          if [ -n "$ISSUE" ]; then
+            {
+              echo "<!-- preview-deploy -->"
+              echo "🔎 Here is how your submission will look on the site: **${first:-$url/}**"
+              echo
+              echo "This is a preview, not the live site. Edit this issue to change it; the preview follows a few minutes later."
+            } > "$RUNNER_TEMP/issue.md"
+            say "$ISSUE" "$RUNNER_TEMP/issue.md" || echo "::warning::Could not comment on issue #$ISSUE."
+          fi
+
+          # the commit status is what the content editor reads for "View Preview"
+          # (backend.preview_context in data/cms.yaml names it)
+          gh api "repos/$REPO/statuses/$SHA" -f state=success -f context="Deploy preview" \
+            -f target_url="$url/" -f description="Preview of pull request #$NUMBER" > /dev/null
+
+          echo "Preview: $url/" >> "$GITHUB_STEP_SUMMARY"
+
+  remove:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    env:
+      NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Take the preview down
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::Preview host not set up; nothing to remove."
+            exit 0
+          fi
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJECT/deployments"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          # every deployment made for this pull request's alias, pr-<n>
+          ids=""
+          for page in $(seq 1 40); do
+            json=$(curl -fsS -H "$auth" "$api?env=preview&per_page=25&page=$page")
+            ids="$ids $(jq -r --arg b "pr-$NUMBER" '.result[] | select(.deployment_trigger.metadata.branch == $b) | .id' <<< "$json")"
+            [ "$(jq '.result | length' <<< "$json")" -lt 25 ] && break
+          done
+          n=0
+          for id in $ids; do
+            # force: a deployment that still carries the pr-<n> alias is otherwise kept
+            curl -fsS -X DELETE -H "$auth" "$api/$id?force=true" > /dev/null
+            n=$((n + 1))
+          done
+          echo "Removed $n preview deployment(s) for pull request #$NUMBER." | tee -a "$GITHUB_STEP_SUMMARY"

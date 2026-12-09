@@ -1,0 +1,67 @@
+name: Preview build
+
+# first half of the pull-request preview (docs/previews.md): build the site as the pull
+# request would leave it and hand the result to "Preview deploy" as an artifact.
+#
+# this half runs the pull request's own code, a fork's included, so it holds no secrets
+# and a read-only token. the half that holds the Cloudflare token (preview-deploy.yml)
+# never runs that code: it only uploads the files built here.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  # a pull request opened with the workflow token (the issue forms' "Content from issue")
+  # raises no pull_request event, so that workflow asks for its preview here. also the
+  # way to rebuild one by hand: Actions -> Preview build -> Run workflow
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to build a preview for
+        required: true
+        type: number
+
+# "Preview deploy" reads the pull request number of a manual run from this title
+run-name: "Preview build for #${{ github.event.pull_request.number || inputs.pr }}"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-build-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HUGO_VERSION: 0.163.3   # keep in step with deploy.yml
+    steps:
+      - name: Install Hugo CLI
+        run: |
+          wget -O ${{ runner.temp }}/hugo.deb https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-amd64.deb \
+          && sudo dpkg -i ${{ runner.temp }}/hugo.deb
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # pull_request: the default, the pull request merged into main.
+          # manual run: the pull request's head.
+          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || '' }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Build with Hugo
+        env:
+          HUGO_ENVIRONMENT: production
+        # "/" keeps every link relative to the host, whatever address the preview gets
+        run: hugo --gc --minify --baseURL "/"
+      - name: Index with Pagefind
+        run: npx --yes pagefind --site public
+      - name: Upload the built site
+        uses: actions/upload-artifact@v7
+        with:
+          name: preview-site
+          path: public
+          retention-days: 3
+          if-no-files-found: error
+      - name: Check internal links
+        # after the upload on purpose: a broken link turns this check red, and the preview
+        # is still deployed (with a warning) so the reviewer can see the page
+        run: python3 scripts/check_links.py public

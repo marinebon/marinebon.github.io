@@ -28,6 +28,9 @@ backend:
   # sign-in Worker (a GitHub App cannot be installed on each fork).
   open_authoring: true
   auth_scope: public_repo
+  # the commit status that carries a pull request's preview address, posted by
+  # .github/workflows/preview-deploy.yml; the editor's "View Preview" reads it
+  preview_context: Deploy preview
 
 # every save is a branch + pull request; a maintainer merges to publish
 publish_mode: editorial_workflow

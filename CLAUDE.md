@@ -256,6 +256,31 @@ runbook. Pieces:
   `https://unpkg.com/@sveltia/cms@<version>/schema/sveltia-cms.json` after editing: the
   CMS silently ignores a misspelled option.
 
+### Pull-request previews
+
+`docs/previews.md` is the runbook. Two workflows, split on trust:
+`preview-build.yml` (`pull_request` + `workflow_dispatch`, read-only token, **no secrets**)
+runs the pull request's code — a fork's too — and uploads `public/` as the artifact
+`preview-site`; `preview-deploy.yml` (`workflow_run`, holds the Cloudflare token) never
+checks out PR code: it strips what Cloudflare Pages would execute (`_worker.js`,
+`_routes.json`, `_redirects`, `functions/`), adds a noindex `_headers`, uploads to the
+Pages project (`vars.PREVIEW_PROJECT`, default `marinebon-preview`) as branch `pr-<n>`,
+then posts one sticky comment (marker `<!-- preview-deploy -->`) on the PR and on the
+originating issue, plus the `Deploy preview` commit status that `backend.preview_context`
+in `data/cms.yaml` names. Keep these when editing:
+- **The PR is identified from the event, never from the artifact**: for a `pull_request`
+  run, the open PR whose head is the run's `head_repository:head_branch` at `head_sha`;
+  for a manual run, the number in the run title (`run-name` in `preview-build.yml` — the
+  deploy side parses it, so change both together).
+- **Event values reach scripts through `env:`**, never `${{ }}` inside `run:` text (branch
+  names and titles are attacker-controlled on a fork).
+- A PR opened with `GITHUB_TOKEN` raises no `pull_request` event, so
+  `content-from-issue.yml` ends with `gh workflow run preview-build.yml -f pr=<n>`
+  (`workflow_dispatch` is the one event that token may raise; needs `actions: write`).
+- The link check runs **after** the artifact upload so a broken link reddens the check
+  without withholding the preview.
+- No secrets → the deploy side exits at its first step with a notice; nothing fails.
+
 ### Type-aware cards
 
 `layouts/partials/card.html` is a dispatcher that renders the right card for a

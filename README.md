@@ -226,6 +226,18 @@ without touching the issue, run **Actions → Content from issue → Run workflo
 with the issue number. The PR body and the bot's comment say how many images were
 imported (`Imported 3 of 3 images.`); a ⚠️ there means one could not be downloaded.
 
+### Pull-request previews
+
+Each pull request, whether it comes from an issue form, the content editor or a
+branch, is built and published at its own address
+(`https://pr-<number>.marinebon-preview.pages.dev`). The link, with direct links to the
+pages the pull request touches, is posted as a comment on the pull request and on the
+issue it came from, and is removed when the pull request closes. Rebuild one by hand
+with Actions → **Preview build** → Run workflow. Setup (a free Cloudflare Pages project
+and two repository secrets) and what to watch for are in
+[`docs/previews.md`](docs/previews.md); until that is done the workflows run and do
+nothing.
+
 ### Running the scripts by hand
 
 ```bash
