@@ -1,7 +1,10 @@
 ---
 title: MBON at the World Conference Marine Biodiversity 2026
 date: '2026-12-09'
-summary: n/a
+banner: img/news/mbon-at-the-world-conference-marine-biodiversity-2026.jpg
+summary: MBON participated in the 7th World Conference on Marine Biodiversity (WCMB),
+  held from 17 to 20 November in Bruges, Belgium, where researchers, policymakers
+  and conservation practitioners discussed priorities for marine…
 tags: []
 ---
 
@@ -14,3 +17,7 @@ A key takeaway message from both sessions was that our regional nodes and partne
 The community also enjoyed a relaxed social evening which was a great chance to connect with colleagues from across the MBON network.
 
 Thank you to all the MBON members who joined us, shared their work and made the discussions so rich. Together we are building a global community that turns observations into action for marine life.
+
+![](/img/news/mbon-at-the-world-conference-marine-biodiversity-2026-2.jpg)
+
+![](/img/news/mbon-at-the-world-conference-marine-biodiversity-2026-3.jpg)
