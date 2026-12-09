@@ -1,10 +1,14 @@
 {{- /* a numbered-or-not figure for long pages (tool guides):
        {{< fig src="img/tools/x/anatomy.png" alt="…" id="fig-anatomy" marks="1@89,3.5 2@86,10" >}}caption, Markdown{{< /fig >}}
      src is relative to static/ (a leading slash is trimmed so relURL keeps the base path);
+     align is optional — left | right | wide — and places the figure like the markdown
+     `![alt](x.jpg#left)` suffix does (components.css `.placed--*`);
      marks are optional numbered callouts drawn over the image, "n@x,y" with x, y in percent of
      the image's width and height, separated by spaces. */ -}}
-{{- $src := .Get "src" | strings.TrimPrefix "/" -}}
-<figure class="fig"{{ with .Get "id" }} id="{{ . }}"{{ end }}>
+{{- $src   := .Get "src" | strings.TrimPrefix "/" -}}
+{{- $align := lower (.Get "align" | default "") -}}
+{{- if not (in (slice "left" "right" "wide") $align) }}{{ $align = "" }}{{ end -}}
+<figure class="fig{{ with $align }} placed placed--{{ . }}{{ end }}"{{ with .Get "id" }} id="{{ . }}"{{ end }}>
   <div class="fig__frame">
     <img src="{{ $src | relURL }}" alt="{{ .Get "alt" }}" loading="lazy">
     {{- with .Get "marks" }}{{ range split . " " }}{{ with . }}

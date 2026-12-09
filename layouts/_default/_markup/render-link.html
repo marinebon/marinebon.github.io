@@ -9,5 +9,10 @@
 {{- else -}}
   {{- $u = $u | strings.TrimPrefix "/" | relURL -}}
 {{- end -}}
-<a href="{{ $u | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ .Text | safeHTML }}</a>
+{{- /* a linked image — [![alt](img)](url) — reaches the image hook as a block (it is alone
+       in its paragraph), so the hook wraps it in <p>; inside a link that is invalid, and
+       goldmark still writes the outer <p>. unwrap it here, keeping any `placed` class on
+       the <img> itself. */ -}}
+{{- $text := .Text | string | replaceRE `^<p( class="[^"]*")?>(<img)(.*)</p>$` "$2$1$3" -}}
+<a href="{{ $u | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}>{{ $text | safeHTML }}</a>
 {{- /* chomp the file's trailing newline, or every link renders a space before the next character ("Atlas .") */ -}}

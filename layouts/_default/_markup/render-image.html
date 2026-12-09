@@ -1,1 +1,30 @@
-<img src="{{ .Destination | strings.TrimPrefix "/" | relURL }}" alt="{{ .Text }}"{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- /* markdown images, with two author conventions that need no html:
+
+       ![alt](img/news/x.jpg#left)             placement: #left, #right or #wide on the url
+       ![alt](img/news/x.jpg "Photo: A. Diver") the title becomes a visible caption
+
+     a leading slash is trimmed so relURL keeps the base path. an image alone in its
+     paragraph is a block (hugo.yaml: wrapStandAloneImageWithinParagraph: false), so this
+     hook writes the wrapper itself: <figure> when there is a caption, otherwise the same
+     <p><img></p> goldmark would have written — which the per-layout defaults in layout.css
+     (.detail-body floats bare images right) still key off. `placed` marks an image whose
+     author chose its placement, so those defaults leave it alone. */ -}}
+{{- $dest  := .Destination -}}
+{{- $align := "" -}}
+{{- range slice "left" "right" "wide" -}}
+  {{- if strings.HasSuffix (lower $dest) (printf "#%s" .) -}}
+    {{- $align = . -}}
+    {{- $dest  = substr $dest 0 (sub (len $dest) (add (len .) 1)) -}}
+  {{- end -}}
+{{- end -}}
+{{- $src := $dest | strings.TrimPrefix "/" | relURL -}}
+{{- $cls := cond (ne $align "") (printf "placed placed--%s" $align) "" -}}
+{{- if .IsBlock -}}
+  {{- if .Title -}}
+<figure class="md-fig{{ with $cls }} {{ . }}{{ end }}"><img src="{{ $src }}" alt="{{ .PlainText }}"><figcaption>{{ .Title | markdownify }}</figcaption></figure>
+  {{- else -}}
+<p{{ with $cls }} class="{{ . }}"{{ end }}><img src="{{ $src }}" alt="{{ .PlainText }}"></p>
+  {{- end -}}
+{{- else -}}
+<img src="{{ $src }}" alt="{{ .PlainText }}"{{ with $cls }} class="{{ . }}"{{ end }}{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- end -}}

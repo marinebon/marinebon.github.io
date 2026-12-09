@@ -61,3 +61,8 @@ markup:
   goldmark:
     renderer:
       unsafe: true
+    parser:
+      # an image alone in its paragraph is handed to the image render hook as a block, so
+      # the hook can write <figure> + caption (render-image.html); it writes the <p> itself
+      # when there is no caption, so plain images render exactly as before
+      wrapStandAloneImageWithinParagraph: false

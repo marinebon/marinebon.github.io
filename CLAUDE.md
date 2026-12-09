@@ -277,6 +277,19 @@ Pagefind, and without `-ignore` the hidden values leak into result excerpts.
   the body already embeds that image) — float right at ≤44% so text wraps beside it
   (`.detail-body` in `layout.css`). Below 900px everything stacks.
 - Markdown allows raw HTML (`unsafe: true` in `hugo.yaml`); icons are Font Awesome 6.
+- **Image placement, captions and callouts are Markdown conventions, not HTML**, shared by
+  hand-written content, the issue forms and the CMS: `![alt](x.jpg#left|#right|#wide)`
+  places an image, a title (`![alt](x.jpg "caption")`) becomes a visible `<figcaption>`,
+  `{{< fig … align="left" >}}` does the same for the shortcode, and `> [!NOTE]`
+  (`TIP`/`IMPORTANT`/`WARNING`/`CAUTION`) renders a callout
+  (`_markup/render-{image,blockquote}.html`, `.placed--*` / `.md-fig` / `.callout` in
+  `components.css`). `wrapStandAloneImageWithinParagraph: false` hands a standalone image
+  to the image hook as a block; the hook writes `<p><img></p>` itself when there is no
+  caption, so the `.detail-body > p:has(> img:only-child)` default float still applies —
+  `:not(.placed)` there exempts an image whose author chose a placement. A *linked* image
+  (`[![a](img)](url)`) also arrives as a block, so `render-link.html` unwraps the `<p>`.
+  After touching either hook, diff a full build against `main` (ignoring the stylesheet
+  fingerprint): existing pages must come out byte-identical.
 - **Internal links must carry the base path.** Production is the root today, so this
   costs nothing to honor and everything to skip if the site ever moves again. The trap:
   `relURL` *drops* the base path on a leading-slash string — `relURL "/methods/x/"`

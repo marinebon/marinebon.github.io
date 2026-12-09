@@ -175,6 +175,20 @@ Issue Form  ──►  content-from-issue.yml  ──►  scripts/issue_to_conte
 Basic Markdown for the body fields: `**bold**`, `*italic*`,
 `[link](https://example.org)`, `## Subheading`, and `- ` for bullet lists.
 
+Three things go beyond basic Markdown, and work the same in an issue form, in a
+content file, and in the CMS:
+
+| To get | Write |
+|---|---|
+| an image beside the text | `![Divers](img/news/x.jpg#left)` or `#right` |
+| an image across the column | `![Divers](img/news/x.jpg#wide)` |
+| a caption under an image | `![Divers](img/news/x.jpg "Photo: A. Diver")` |
+| a callout box | `> [!NOTE]` on one line, then `> your text` (also `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) |
+
+In an issue form the image link is the one GitHub inserts when you drag a file
+in: add the `#left` / caption to it. If GitHub inserted an `<img … />` tag
+instead, add `align="left"` (and `title="caption"`) inside the tag.
+
 ### Edit an existing page
 
 On any content page, use the bar at the bottom:
