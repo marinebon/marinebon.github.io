@@ -2,9 +2,9 @@
      Call with a Page (.). News/events/papers have their own cards — see card.html. */}}
 <a class="card" href="{{ .RelPermalink }}">
   {{ with .Params.image }}
-    <div class="card__media"><img src="{{ . | relURL }}" alt="{{ $.Title }}"></div>
+    <div class="card__media"><img src="{{ . | strings.TrimPrefix "/" | relURL }}" alt="{{ $.Title }}"></div>
   {{ else }}{{ with .Params.banner }}
-    <div class="card__media"><img src="{{ . | relURL }}" alt="{{ $.Title }}"></div>
+    <div class="card__media"><img src="{{ . | strings.TrimPrefix "/" | relURL }}" alt="{{ $.Title }}"></div>
   {{ end }}{{ end }}
   <div class="card__body">
     {{ partial "card-kind.html" . }}

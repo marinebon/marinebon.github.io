@@ -22,6 +22,19 @@ params:
   # feedback_url here only to override that (it wins).
   feedback_url: ""
   feedback_repo: marinebon/marinebon.github.io
+  # the content editor at /admin/ (Sveltia CMS; config in data/cms.yaml, docs/cms.md).
+  cms:
+    # show the "Edit this page" link on content pages. off until the sign-in Worker is
+    # deployed and auth_url is set: without it the editor loads but nobody can sign in.
+    enabled: false
+    # url of the sign-in Worker (sveltia-cms-auth on Cloudflare), no trailing slash
+    auth_url: ""
+    # exact @sveltia/cms release loaded by /admin/. the page runs with editors' github
+    # sign-in, so upgrades are deliberate: bump, try /admin/ locally, merge.
+    version: "5.6.8"
+    # `github` in production. HUGO_PARAMS_CMS_BACKEND=test-repo hugo server  tries the
+    # editor with no sign-in and no repository (nothing is saved anywhere).
+    backend: github
   description: A global collaborative initiative contributing to the effective management of marine biodiversity and ecosystem services. A thematic node of GEO BON.
   tagline: Global ocean observing · GEO BON node
   heroImage: img/photos/reef-sunlight.jpg

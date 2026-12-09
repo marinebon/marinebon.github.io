@@ -445,7 +445,7 @@ def build_tool(d):
     title = clean(d.get("title"))
     slug = slugify(title)
     fm = {"title": title}
-    imp = ImageImporter("static/img/products", slug)
+    imp = ImageImporter("static/img/tools", slug)   # where the tool images already live
     body = body_with_images(d, imp, "image", fm)
     fm["summary"] = summarize(d.get("summary"), body)
     links = []

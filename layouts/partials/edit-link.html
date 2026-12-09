@@ -1,4 +1,7 @@
 {{/* On-page contribution links for a single content page.
+     "Edit this page"  -> the content editor (/admin/, Sveltia CMS) opened on this entry;
+                          shown only when params.cms.enabled and the page's section is a
+                          collection in data/cms.yaml (a collection is named after its section).
      "Suggest an edit" -> pre-filled edit issue form (non-technical contributors).
      "Edit on GitHub"  -> native web editor (instant fork+PR for power users).
      Renders nothing for pages without a source file (generated/virtual).
@@ -10,6 +13,12 @@
 <div class="edit-cta" data-pagefind-ignore>
   <div class="edit-cta__inner">
     <span class="edit-cta__links">
+      {{ $cms := site.Params.cms | default dict }}
+      {{ $collections := slice }}{{ range hugo.Data.cms.collections }}{{ $collections = $collections | append .name }}{{ end }}
+      {{ if and $cms.enabled (in $collections $.Section) }}
+      <a href="{{ "admin/" | relURL }}#/collections/{{ $.Section }}/entries/{{ .ContentBaseName }}" target="_blank" rel="noopener">Edit this page</a>
+      <span class="edit-cta__sep">·</span>
+      {{ end }}
       <a href="https://github.com/{{ $repo }}/issues/new?template=edit-content.yml&title={{ $title }}&page_url={{ $.Permalink }}&content_path={{ .Path }}" target="_blank" rel="noopener">Suggest an edit</a>
       <span class="edit-cta__sep">·</span>
       <a href="https://github.com/{{ $repo }}/edit/{{ $branch }}/content/{{ .Path }}" target="_blank" rel="noopener">Edit on GitHub</a>

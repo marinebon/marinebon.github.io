@@ -189,10 +189,22 @@ In an issue form the image link is the one GitHub inserts when you drag a file
 in: add the `#left` / caption to it. If GitHub inserted an `<img … />` tag
 instead, add `align="left"` (and `title="caption"`) inside the tag.
 
+### Write in the content editor
+
+`https://marinebon.org/admin/` is a rich-text editor for news, events, tools, network
+nodes, working groups and methods: a form for the page's details, a toolbar for the
+body, images dropped where they belong, and buttons for a placed **Figure**, a
+**Callout** and a **YouTube** video. Sign in with GitHub. Without write access your
+work is saved to your own fork and **Send for Review** opens the pull request; a
+maintainer merges it. Papers still go through the **Add a paper** form. Setup,
+day-to-day use and maintenance are in [`docs/cms.md`](docs/cms.md).
+
 ### Edit an existing page
 
 On any content page, use the bar at the bottom:
 
+- **Edit this page** — opens the page in the content editor (shown once the
+  editor's sign-in is set up; see `docs/cms.md`).
 - **✏️ Suggest an edit** — opens an issue pre-filled with the page's location;
   describe the change in plain language (or paste a full replacement inside a
   ```` ```markdown ```` block to have it applied automatically).
