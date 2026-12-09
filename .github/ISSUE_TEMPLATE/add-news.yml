@@ -37,14 +37,14 @@ body:
     id: body
     attributes:
       label: Body
-      description: The full post in Markdown. Use the formatting basics above. Don't paste images here — use the Banner field.
+      description: The full post in Markdown. Use the formatting basics above. Drag-and-drop images right where they should appear in the text.
     validations:
       required: true
   - type: textarea
     id: image
     attributes:
       label: Banner image (optional)
-      description: Drag-and-drop one image here. It becomes the post's banner.
+      description: Drag-and-drop the banner image here. Any extra images dropped here are added after the text. With no banner, the first image in the Body is used.
   - type: dropdown
     id: tags_topic
     attributes:
@@ -131,6 +131,6 @@ body:
     attributes:
       value: |
         ### What happens next
-        On submit, a workflow creates a Markdown file (importing your image), then
+        On submit, a workflow creates a Markdown file (importing your images), then
         opens a Pull Request and links it here. A maintainer reviews and merges — and
         it goes live automatically.

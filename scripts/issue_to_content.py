@@ -12,7 +12,14 @@ Reads (env):
 
 Writes the content file under content/<section>/ and any dragged-in images
 under static/img/<section>/, then prints/emits: made_change, file, branch,
-pr_title, section, slug, content_path.
+pr_title, section, slug, content_path, images_found, images_saved,
+images_failed, image_note.
+
+Images may be dragged into the banner/image field *or* placed inline in the
+body: each GitHub attachment is downloaded and its reference rewritten in place
+to the local path, so a picture stays beside the text the author put it with.
+
+Tests: python3 -m unittest discover -s scripts/tests
 
 Run locally for a dry test:
   ISSUE_JSON='{"title":"Test","summary":"x","body":"hi","tags_topic":"Research"}' \
@@ -20,7 +27,7 @@ Run locally for a dry test:
 
 Shares the ProperCase tag + METHOD_RULES conventions with import_papers.py.
 """
-import os, re, sys, json, datetime
+import os, re, sys, json, html, datetime
 import urllib.request, urllib.parse
 import yaml
 
@@ -123,34 +130,211 @@ def dump_md(fm: dict, body: str) -> str:
     return "---\n" + front + "---\n" + (f"\n{body}\n" if body else "")
 
 # ── image import ──────────────────────────────────────────────────────────────
-def download_images(field: str, dest_dir: str, slug: str) -> list:
-    """Extract GitHub attachment URLs from a textarea value, download them,
-       return the saved filenames (first = primary)."""
-    field = field or ""
-    urls = re.findall(r"!\[[^\]]*\]\((https?://[^)\s]+)\)", field)
-    urls += re.findall(
-        r"(?<!\()\bhttps?://(?:user-images\.githubusercontent\.com|github\.com/user-attachments)/[^\s)]+",
-        field,
-    )
-    urls = dedup(urls)
-    saved = []
-    if not urls:
-        return saved
-    os.makedirs(dest_dir, exist_ok=True)
-    for i, url in enumerate(urls):
-        ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower() or ".png"
-        if ext not in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"):
-            ext = ".png"
-        name = f"{slug}{ext}" if i == 0 else f"{slug}-{i+1}{ext}"
-        path = os.path.join(dest_dir, name)
+# github writes a dragged image as markdown `![alt](url)` or — for large or resized
+# images — as html `<img width=… alt=… src="url" />` (issue #17), so accept both, plus a
+# bare attachment url. an optional presentation hint rides along: `#left`, `#right` or
+# `#wide` on a markdown url, or `align="left"` on an <img> (which github also previews).
+ATTACH_RE   = (r"https?://(?:(?:private-)?user-images\.githubusercontent\.com"
+               r"|github\.com/user-attachments/(?:assets|files))/[^\s)\"'<>]+")
+MD_IMG_RE   = re.compile(r'!\[(?P<alt>[^\]]*)\]\(\s*<?(?P<url>[^)\s>]+)>?(?:\s+"(?P<title>[^"]*)")?\s*\)')
+HTML_IMG_RE = re.compile(r"<img\b[^>]*>", re.I)
+ATTR_RE     = re.compile(r"""([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+BARE_RE     = re.compile(ATTACH_RE)
+ALIGNS      = ("left", "right", "wide")
+MIME_EXT    = {
+    "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
+    "image/webp": ".webp", "image/svg+xml": ".svg",
+}
+IMG_EXTS    = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
+# alt text github fills in by itself (a file name, "image", a bare number) describes nothing
+JUNK_ALT_RE = re.compile(r"^(image|img|screenshot[\w\s.:-]*|\d[\d\s._-]*|.*\.(png|jpe?g|gif|webp|svg|heic))$", re.I)
+
+def is_attachment(url: str) -> bool:
+    return re.fullmatch(ATTACH_RE, url) is not None
+
+def split_align(url: str):
+    """'x.jpg#left' -> ('x.jpg', 'left'); any other fragment stays on the url."""
+    base, sep, frag = url.rpartition("#")
+    if sep and frag.lower() in ALIGNS:
+        return base, frag.lower()
+    return url, ""
+
+def find_images(text: str) -> list:
+    """Every image reference in a form field, in document order, as dicts
+       {start, end, url, alt, title, align}; start/end span the whole reference."""
+    text, found = text or "", []
+    for m in MD_IMG_RE.finditer(text):
+        url, align = split_align(m["url"])
+        found.append({"start": m.start(), "end": m.end(), "url": url,
+                      "alt": m["alt"], "title": m["title"] or "", "align": align})
+    for m in HTML_IMG_RE.finditer(text):
+        a = {k.lower(): html.unescape(v1 or v2) for k, v1, v2 in ATTR_RE.findall(m.group(0))}
+        if not a.get("src"):
+            continue
+        url, align = split_align(a["src"])
+        if a.get("align", "").lower() in ALIGNS:
+            align = a["align"].lower()
+        found.append({"start": m.start(), "end": m.end(), "url": url,
+                      "alt": a.get("alt", ""), "title": a.get("title", ""), "align": align})
+    spans = [(f["start"], f["end"]) for f in found]
+    for m in BARE_RE.finditer(text):
+        if not any(s <= m.start() < e for s, e in spans):
+            found.append({"start": m.start(), "end": m.end(), "url": m.group(0),
+                          "alt": "", "title": "", "align": ""})
+    return sorted(found, key=lambda f: f["start"])
+
+def http_fetch(url: str):
+    """Download a url -> (bytes, content_type, final_url). Attachments on a public repo
+       need no token: github redirects to a short-lived signed file url."""
+    req = urllib.request.Request(url, headers={"User-Agent": "mbon-content-bot"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read(), r.headers.get_content_type(), r.geturl()
+
+def image_ext(content_type: str, final_url: str, url: str) -> str:
+    """Pick the file extension from the response, not the link: an attachment url has
+       none, so guessing from it saved every jpeg as .png."""
+    if content_type in MIME_EXT:
+        return MIME_EXT[content_type]
+    for u in (final_url, url):
+        ext = os.path.splitext(urllib.parse.urlparse(u or "").path)[1].lower()
+        if ext in IMG_EXTS:
+            return ".jpg" if ext == ".jpeg" else ext
+    return ""
+
+class ImageImporter:
+    """Downloads one entry's images into static/img/<section>/ as <slug>.<ext>,
+       <slug>-2.<ext>, … in the order they are imported, and keeps score for the report."""
+    def __init__(self, dest_dir: str, slug: str, fetch=None):
+        self.dest_dir = dest_dir
+        self.slug     = slug
+        self.fetch    = fetch or http_fetch
+        self.saved    = []   # site paths relative to static/, e.g. img/news/x.jpg
+        self.failed   = []   # (url, reason)
+        self._by_url  = {}
+
+    def save(self, url: str) -> str:
+        """Download one image; returns its site path, or '' if it could not be imported.
+           The same url is only downloaded once."""
+        if url in self._by_url:
+            return self._by_url[url]
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "mbon-content-bot"})
-            with urllib.request.urlopen(req, timeout=60) as r, open(path, "wb") as f:
-                f.write(r.read())
-            saved.append(name)
-        except Exception as e:  # noqa: BLE001 — best-effort; missing image isn't fatal
+            data, ctype, final = self.fetch(url)
+            ext = image_ext(ctype, final, url)
+            if not ext:
+                raise ValueError(f"not an image ({ctype or 'unknown type'})")
+            n    = len(self.saved) + 1
+            name = f"{self.slug}{ext}" if n == 1 else f"{self.slug}-{n}{ext}"
+            os.makedirs(self.dest_dir, exist_ok=True)
+            with open(os.path.join(self.dest_dir, name), "wb") as f:
+                f.write(data)
+            path = f"{self.dest_dir.removeprefix('static/')}/{name}"
+            self.saved.append(path)
+            self._by_url[url] = path
+            return path
+        except Exception as e:  # noqa: BLE001 — a missing image is reported, not fatal
             print(f"warn: image download failed for {url}: {e}", file=sys.stderr)
-    return saved
+            self.failed.append((url, str(e)))
+            self._by_url[url] = ""
+            return ""
+
+    @property
+    def found(self) -> int:
+        return len(self.saved) + len(self.failed)
+
+    def note(self) -> str:
+        """One line for the bot's comment, so a lost image is never silent."""
+        if not self.found:
+            return ""
+        s = "" if self.found == 1 else "s"
+        if not self.failed:
+            return f"Imported {len(self.saved)} of {self.found} image{s}."
+        urls = ", ".join(u for u, _ in self.failed)
+        return (f"⚠️ Imported {len(self.saved)} of {self.found} image{s}; "
+                f"could not download: {urls}")
+
+def md_image(path: str, alt: str = "", title: str = "", align: str = "") -> str:
+    """A body image in the site's own convention: /img/<section>/<file>[#align] ["caption"]."""
+    alt   = "" if JUNK_ALT_RE.match(alt.strip()) else alt.strip().replace("]", ")")
+    dest  = f"/{path}" + (f"#{align}" if align else "")
+    title = title.strip().replace('"', "'")
+    return f"![{alt}]({dest}" + (f' "{title}"' if title else "") + ")"
+
+def import_field_images(field: str, imp: ImageImporter) -> list:
+    """Import every image in an image-only field (banner / screenshot), whatever its
+       host; returns [(site_path, image_dict), …] for the ones that landed."""
+    out = []
+    for im in find_images(clean(field)):
+        path = imp.save(im["url"])
+        if path:
+            out.append((path, im))
+    return out
+
+def localize_images(body: str, imp: ImageImporter) -> str:
+    """Rewrite each GitHub attachment in the body to its imported local path, in place.
+       Other remote images and already-local paths are left exactly as written; so is an
+       attachment that failed to download (it still shows, and the report flags it)."""
+    body, out, pos = body or "", [], 0
+    for im in find_images(body):
+        if not is_attachment(im["url"]):
+            continue
+        path = imp.save(im["url"])
+        if not path:
+            continue
+        out.append(body[pos:im["start"]])
+        out.append(md_image(path, im["alt"], im["title"], im["align"]))
+        pos = im["end"]
+    out.append(body[pos:])
+    return "".join(out)
+
+def first_local_image(body: str) -> str:
+    """Site path (no leading slash, no #align) of the first local image in a body."""
+    for im in find_images(body):
+        if im["url"].startswith("/img/"):
+            return im["url"].lstrip("/")
+    return ""
+
+def body_with_images(d: dict, imp: ImageImporter, lead_key: str, fm: dict) -> str:
+    """Shared image handling for an entry: the image field's first picture becomes the
+       front-matter lead (banner/image), its extra pictures are appended to the body
+       instead of dropped, and body attachments are imported where they stand. With no
+       lead image supplied, the first body picture doubles as the lead."""
+    lead   = import_field_images(d.get("image"), imp)
+    body   = localize_images(clean(d.get("body")), imp)
+    extras = [md_image(p, im["alt"], im["title"], im["align"]) for p, im in lead[1:]]
+    if extras:
+        body = "\n\n".join([body] + extras).strip()
+    lead_path = lead[0][0] if lead else first_local_image(body)
+    if lead_path:
+        fm[lead_key] = lead_path
+    return body
+
+# ── summary fallback ──────────────────────────────────────────────────────────
+PLACEHOLDER_RE = re.compile(r"^(n\s*/?\s*a|none|nil|tbd|todo|[-–—.?\s]*)$", re.I)
+
+def plain_text(md: str) -> str:
+    """Markdown -> one line of plain text (enough for a card summary)."""
+    t = MD_IMG_RE.sub("", md or "")
+    t = HTML_IMG_RE.sub("", t)
+    t = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", t)          # links -> their text
+    t = re.sub(r"<[^>]+>", "", t)                           # stray html
+    t = re.sub(r"^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+", "", t, flags=re.M)
+    t = re.sub(r"[*_`]+", "", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+def summarize(summary: str, body: str, limit: int = 220) -> str:
+    """The author's summary, unless it is a placeholder ('n/a', '-', blank): then the
+       opening sentence(s) of the body, cut at a sentence or word boundary."""
+    summary = clean(summary)
+    if not PLACEHOLDER_RE.match(summary):
+        return summary
+    text = plain_text(body)
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    if end >= 60:
+        return cut[:end + 1]
+    return cut[:cut.rfind(" ")].rstrip(",;:") + "…"
 
 # ── Crossref (DOI auto-fill for papers) ───────────────────────────────────────
 def crossref(doi: str) -> dict:
@@ -168,17 +352,16 @@ def build_news(d):
     date = clean(d.get("date")) or datetime.date.today().isoformat()
     slug = slugify(title)
     fm = {"title": title, "date": date}
-    imgs = download_images(d.get("image"), "static/img/news", slug)
-    if imgs:
-        fm["banner"] = f"img/news/{imgs[0]}"
-    fm["summary"] = clean(d.get("summary"))
+    imp = ImageImporter("static/img/news", slug)
+    body = body_with_images(d, imp, "banner", fm)
+    fm["summary"] = summarize(d.get("summary"), body)
     fm["tags"] = collect_tags(d, [
         ("tags_topic", "topic"), ("tags_method", "method"),
         ("tags_place", "place"), ("tags_org", "org"),
     ])
     if collect_related(d):
         fm["related"] = collect_related(d)
-    return "news", slug, fm, clean(d.get("body"))
+    return "news", slug, fm, body, imp
 
 def build_event(d):
     title = clean(d.get("title"))
@@ -188,11 +371,13 @@ def build_event(d):
     for key in ("end_date", "location", "event_url"):
         if clean(d.get(key)):
             fm[key] = clean(d.get(key))
-    fm["summary"] = clean(d.get("summary"))
+    imp = ImageImporter("static/img/events", slug)
+    body = localize_images(clean(d.get("body")), imp)   # events have no banner field
+    fm["summary"] = summarize(d.get("summary"), body)
     fm["tags"] = collect_tags(d, [("tags_topic", "topic"), ("tags_method", "method")])
     if collect_related(d):
         fm["related"] = collect_related(d)
-    return "events", slug, fm, clean(d.get("body"))
+    return "events", slug, fm, body, imp
 
 def build_paper(d):
     doi = clean(d.get("doi"))
@@ -254,16 +439,15 @@ def build_paper(d):
     if authors:
         base = authors[0].split()[0] if authors[0] else ""
     slug = slugify(f"{base}-{year}" if base and year else title)
-    return "papers", slug, fm, ""
+    return "papers", slug, fm, "", None
 
 def build_tool(d):
     title = clean(d.get("title"))
     slug = slugify(title)
     fm = {"title": title}
-    imgs = download_images(d.get("image"), "static/img/products", slug)
-    if imgs:
-        fm["image"] = f"img/products/{imgs[0]}"
-    fm["summary"] = clean(d.get("summary"))
+    imp = ImageImporter("static/img/products", slug)
+    body = body_with_images(d, imp, "image", fm)
+    fm["summary"] = summarize(d.get("summary"), body)
     links = []
     for i, line in enumerate(clean(d.get("links")).splitlines()):
         line = line.strip()
@@ -282,7 +466,7 @@ def build_tool(d):
     if collect_related(d):
         fm["related"] = collect_related(d)
     fm["weight"] = 99  # new tools sort last until a maintainer assigns a weight
-    return "tools", slug, fm, clean(d.get("body"))
+    return "tools", slug, fm, body, imp
 
 # ── edit path ─────────────────────────────────────────────────────────────────
 def apply_edit(d):
@@ -333,7 +517,7 @@ def main():
         print(f"error: unknown CONTENT_TYPE {ctype!r}", file=sys.stderr)
         sys.exit(1)
 
-    section, slug, fm, body = builders[ctype](data)
+    section, slug, fm, body, imp = builders[ctype](data)
     if not fm.get("title"):
         out["made_change"] = "false"
         emit(out)
@@ -351,6 +535,10 @@ def main():
     out["file"] = path
     out["branch"] = f"content/{ctype}-issue-{issue}"
     out["pr_title"] = f"Add {ctype}: {fm['title']} (#{issue})"
+    out["images_found"]  = imp.found if imp else 0
+    out["images_saved"]  = len(imp.saved) if imp else 0
+    out["images_failed"] = len(imp.failed) if imp else 0
+    out["image_note"]    = imp.note() if imp else ""
     emit(out)
 
 if __name__ == "__main__":

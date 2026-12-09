@@ -23,6 +23,7 @@ hugo server                  # live-reloading preview at http://localhost:1313
 hugo --gc --minify           # production build into ./public (what CI runs)
 npx --yes pagefind --site public   # build the search index over the built site
 python3 scripts/check_links.py public   # fail on any broken internal link (CI runs this)
+python3 -m unittest discover -s scripts/tests   # issue-form importer tests (CI: test-scripts.yml)
 ./scripts/reindex.sh         # rebuild the LOCAL search index so hugo server's /search/ isn't stale
 ```
 
@@ -33,9 +34,11 @@ content changes — `scripts/reindex.sh` runs `hugo --gc --minify` → `pagefind
 is emitted per page by `baseof.html`; grouping/cards live in `layouts/search.html`.
 
 Requires Hugo **extended** ≥ 0.163 (CI pins `HUGO_VERSION: 0.163.3` in
-`.github/workflows/deploy.yml`). There is no test suite; the build is the check —
+`.github/workflows/deploy.yml`). For the site the build is the check —
 `hugo --gc --minify` must exit 0 and not leak unintended files into `public/`,
-and `check_links.py` must exit 0.
+and `check_links.py` must exit 0. The one piece with unit tests is the issue-form
+importer (`scripts/tests/test_issue_to_content.py`, stdlib `unittest`, no network):
+add a fixture there for every rule you add or bug you fix in `issue_to_content.py`.
 
 CI builds with `--baseURL "${{ steps.pages.outputs.base_url }}/"`, which is now the
 **root** `https://marinebon.org/` — so the local default `baseURL` matches production
@@ -200,7 +203,21 @@ an edit" bar that `layouts/_default/baseof.html` injects). The workflow runs
 `issue_to_content.py`, which builds one `content/<section>/*.md` (+ any image under
 `static/img/<section>/`), maps dropdown labels to `facet.Value` tags, and for
 papers resolves a DOI via Crossref. It opens a PR on a stable branch
-`content/<type>-issue-<n>` — editing the issue re-runs and updates the same PR.
+`content/<type>-issue-<n>` — editing the issue re-runs and updates the same PR, and
+`workflow_dispatch` with an issue number rebuilds it without touching the issue.
+
+**Images** can be dropped into the image field *or* inline in the body. GitHub writes a
+dragged image as `![alt](url)` **or** as `<img … src="url" />` (large/resized ones) —
+`find_images` accepts both plus a bare attachment URL. `ImageImporter` downloads each
+attachment (public-repo attachment URLs need no token), takes the extension from the
+response's content type (the URL has none), names files `<slug>.<ext>`, `<slug>-2.<ext>`…,
+and `localize_images` rewrites body references in place to `/img/<section>/…`. The image
+field's first picture is the banner (`image:` for tools), its extras are appended to the
+body, and with no banner the first body picture doubles as one. An `#left`/`#right`/`#wide`
+URL suffix or an `<img align>` attribute is carried through as `#align`. The script emits
+`image_note` ("Imported 3 of 3 images.") for the PR body and the bot's comment, so a lost
+image is never silent (issue #17 lost three while the run stayed green). A placeholder
+summary (`n/a`, `-`, blank) falls back to the opening sentence of the body.
 
 ### Type-aware cards
 

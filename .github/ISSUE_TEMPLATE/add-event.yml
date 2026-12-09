@@ -53,7 +53,7 @@ body:
     id: body
     attributes:
       label: Details (optional)
-      description: Agenda, presentation links, recordings — in Markdown. One link per line works well.
+      description: Agenda, presentation links, recordings — in Markdown. One link per line works well. Drag-and-drop images where they should appear.
   - type: dropdown
     id: tags_topic
     attributes:

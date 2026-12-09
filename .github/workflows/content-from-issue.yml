@@ -5,6 +5,14 @@ name: Content from issue
 on:
   issues:
     types: [opened, edited]
+  # rebuild one issue's pull request by hand (e.g. after a pipeline fix) without having
+  # to edit the contributor's issue: Actions -> Content from issue -> Run workflow
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number to (re)build into a pull request
+        required: true
+        type: number
 
 permissions:
   contents: write
@@ -12,7 +20,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: content-issue-${{ github.event.issue.number }}
+  group: content-issue-${{ github.event.issue.number || inputs.issue_number }}
   cancel-in-progress: true
 
 jobs:
@@ -24,8 +32,16 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
-            const labels = (context.payload.issue.labels || []).map(l => l.name);
-            const title = context.payload.issue.title || '';
+            // an `issues` event carries the issue; a manual run names it by number
+            let issue = context.payload.issue;
+            if (!issue) {
+              const n = Number(context.payload.inputs.issue_number);
+              issue = (await github.rest.issues.get({ ...context.repo, issue_number: n })).data;
+            }
+            core.setOutput('number', issue.number);
+            core.setOutput('body', issue.body || '');
+            const labels = (issue.labels || []).map(l => l.name);
+            const title = issue.title || '';
             const byLabel = {
               'content:news':  { type: 'news',  section: 'news' },
               'content:event': { type: 'event', section: 'events' },
@@ -58,6 +74,7 @@ jobs:
         uses: stefanbuck/github-issue-parser@v3
         with:
           template-path: ${{ steps.meta.outputs.template }}
+          issue-body: ${{ steps.meta.outputs.body }}
 
       - name: Set up Python
         if: steps.meta.outputs.skip == 'false'
@@ -71,7 +88,7 @@ jobs:
         env:
           ISSUE_JSON: ${{ steps.parse.outputs.jsonString }}
           CONTENT_TYPE: ${{ steps.meta.outputs.type }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_NUMBER: ${{ steps.meta.outputs.number }}
         run: |
           python3 -m pip install --quiet pyyaml
           python3 scripts/issue_to_content.py
@@ -88,22 +105,25 @@ jobs:
           labels: content:generated
           delete-branch: true
           body: |
-            Auto-generated from #${{ github.event.issue.number }}.
+            Auto-generated from #${{ steps.meta.outputs.number }}.
 
             - **File:** `${{ steps.build.outputs.file }}`
+            - **Images:** ${{ steps.build.outputs.image_note || 'none attached' }}
             - Review the front matter, tags, and any imported image, then merge.
             - Merging to `main` publishes the site automatically.
 
-            Closes #${{ github.event.issue.number }}
+            Closes #${{ steps.meta.outputs.number }}
 
       - name: Comment — PR opened
         if: steps.meta.outputs.skip == 'false' && steps.cpr.outputs.pull-request-number
         uses: peter-evans/create-or-update-comment@v5
         with:
-          issue-number: ${{ github.event.issue.number }}
+          issue-number: ${{ steps.meta.outputs.number }}
           body: |
             🚀 Thanks! I drafted this into a pull request:
             **${{ steps.cpr.outputs.pull-request-url }}**
+
+            ${{ steps.build.outputs.image_note }}
 
             A maintainer will review and merge it. Edit this issue to update the draft.
 
@@ -111,7 +131,7 @@ jobs:
         if: steps.meta.outputs.skip == 'false' && steps.meta.outputs.type == 'edit' && steps.build.outputs.made_change == 'false'
         uses: peter-evans/create-or-update-comment@v5
         with:
-          issue-number: ${{ github.event.issue.number }}
+          issue-number: ${{ steps.meta.outputs.number }}
           body: |
             Thanks! This edit needs a maintainer to apply it by hand (no full-content
             replacement block was provided).
