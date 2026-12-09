@@ -224,14 +224,17 @@
 .detail-body{ display:flow-root; }
 .detail-body img{ max-width:100%; height:auto; }
 @media (min-width:900px){
-  .detail-body > p:has(> img:only-child),
+  /* `:not(.placed)`: an image whose author chose #left/#right/#wide (components.css)
+     keeps that placement instead of this default */
+  .detail-body > p:not(.placed):has(> img:only-child),
   .detail-body > p:has(> a:only-child > img:only-child),
   .detail-body > div:has(> iframe),
-  .detail-body > figure{ float:right; clear:right; width:44%; margin:0 0 var(--space-5) var(--space-7); }
+  .detail-body > figure:not(.placed){ float:right; clear:right; width:44%; margin:0 0 var(--space-5) var(--space-7); }
   /* images shrink-wrap to their natural size (never upscaled — a 300px logo stays
      300px), capped at the same 44%; video has no intrinsic width so it keeps 44%.
      a linked image (`[![alt](img)](url)`) floats and rounds the same as a bare one */
-  .detail-body > p:has(> img:only-child),
+  .detail-body > p:not(.placed):has(> img:only-child),
+  .detail-body > figure.md-fig:not(.placed),
   .detail-body > p:has(> a:only-child > img:only-child){ width:auto; max-width:44%; }
   .detail-body > p:has(> img:only-child) img,
   .detail-body > p:has(> a:only-child > img:only-child) img{ display:block; border-radius:var(--radius-md); }

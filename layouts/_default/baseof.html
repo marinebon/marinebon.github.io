@@ -15,7 +15,7 @@
     <div hidden aria-hidden="true" data-pagefind-ignore>
       <span data-pagefind-meta="type">{{ .Type }}</span>
       <span data-pagefind-meta="badge">{{ $badge }}</span>
-      {{ with $img }}<span data-pagefind-meta="image">{{ . | relURL }}</span>{{ end }}
+      {{ with $img }}<span data-pagefind-meta="image">{{ . | strings.TrimPrefix "/" | relURL }}</span>{{ end }}
     </div>
     {{/* Pagefind filters for the unified tag picker (static/js/tag-filter.js): one span
          per faceted tag, plus the content type. Centralized here so EVERY page type is

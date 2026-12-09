@@ -37,7 +37,7 @@
   <section class="section">
     <div class="container" style="max-width:840px;">
       {{ with .Params.image }}
-        <img src="{{ . | relURL }}" alt="{{ $.Title }}" style="width:100%;max-height:420px;object-fit:cover;border-radius:var(--radius-lg);border:1px solid var(--border);margin-bottom:var(--space-6);">
+        <img src="{{ . | strings.TrimPrefix "/" | relURL }}" alt="{{ $.Title }}" style="width:100%;max-height:420px;object-fit:cover;border-radius:var(--radius-lg);border:1px solid var(--border);margin-bottom:var(--space-6);">
       {{ end }}
       {{ with .Params.links }}
         <div style="display:flex;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-6);">

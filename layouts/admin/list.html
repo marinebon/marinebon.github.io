@@ -1,0 +1,23 @@
+{{- /* the content editor (Sveltia CMS) at /admin/ — a standalone page on purpose: no
+       baseof, no site css, nothing but the cms bundle, or the editor's own ui breaks.
+
+       config   /admin/index.json, built by list.json from data/cms.yaml
+       version  params.cms.version in hugo.yaml (pinned; the page runs with editors'
+                github sign-in, so an upgrade should be a reviewed one-line change)
+       blocks   static/js/cms-components.js adds the Figure / Callout / YouTube buttons
+       preview  the site's own stylesheet, so the preview pane reads like the site */ -}}
+{{- $cms := site.Params.cms | default dict -}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>MBON content editor</title>
+<link href="{{ "admin/index.json" | relURL }}" type="application/json" rel="cms-config-url">
+</head>
+<body data-pagefind-ignore="all">
+<script src="https://unpkg.com/@sveltia/cms@{{ $cms.version }}/dist/sveltia-cms.js"></script>
+<script>window.MBON_CMS = { previewCss: {{ (partial "styles.html" .).RelPermalink }} };</script>
+<script src="{{ "js/cms-components.js" | relURL }}"></script>
+</body>
+</html>

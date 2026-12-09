@@ -218,13 +218,13 @@ class BuildNews(TmpCwd):
         self.assertEqual((body, imp.found, imp.note()), ("Just text.", 0, ""))
 
 class BuildTool(TmpCwd):
-    def test_image_field_sets_image_under_products(self):
+    def test_image_field_sets_image_under_tools(self):
         old, itc.http_fetch = itc.http_fetch, fake_fetch(ctype="image/png")
         try:
             _, slug, fm, _, _ = itc.build_tool({"title": "My Tool", "summary": "s", "image": f'<img src="{UUID_1}" />'})
         finally:
             itc.http_fetch = old
-        self.assertEqual(fm["image"], "img/products/my-tool.png")
+        self.assertEqual(fm["image"], "img/tools/my-tool.png")
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@
 <a class="card" href="{{ .RelPermalink }}">
   <div class="card__media{{ if not .Params.banner }} card__media--placeholder{{ end }}">
     {{ with .Params.banner }}
-      <img src="{{ . | relURL }}" alt="{{ $.Title }}">
+      <img src="{{ . | strings.TrimPrefix "/" | relURL }}" alt="{{ $.Title }}">
     {{ end }}
     <div class="card__badge"><span class="badge badge--solid badge--accent">{{ .Date.Format "Jan 2006" }}</span></div>
   </div>

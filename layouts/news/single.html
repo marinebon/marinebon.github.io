@@ -1,7 +1,7 @@
 {{ define "main" }}
 <main>
   <section class="article-banner">
-    {{ with .Params.banner }}<img src="{{ . | relURL }}" alt="">{{ end }}
+    {{ with .Params.banner }}<img src="{{ . | strings.TrimPrefix "/" | relURL }}" alt="">{{ end }}
     <div class="article-banner__scrim"></div>
     <div class="article-banner__inner">
       {{ with .Params.tags }}<div class="card__tags" style="margin-bottom:var(--space-4);">{{ range . }}{{ partial "tag.html" (dict "value" . "link" true) }}{{ end }}</div>{{ end }}

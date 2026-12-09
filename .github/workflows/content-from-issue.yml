@@ -18,6 +18,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  actions: write   # start the pull request's preview build (last step)
 
 concurrency:
   group: content-issue-${{ github.event.issue.number || inputs.issue_number }}
@@ -126,6 +127,18 @@ jobs:
             ${{ steps.build.outputs.image_note }}
 
             A maintainer will review and merge it. Edit this issue to update the draft.
+
+      - name: Ask for a preview of the pull request
+        # a pull request opened with the workflow token raises no pull_request event, so
+        # its preview has to be asked for: workflow_dispatch is the one event this token
+        # may raise. the link is posted on the pull request and on this issue
+        # (preview-build.yml -> preview-deploy.yml, docs/previews.md).
+        if: steps.meta.outputs.skip == 'false' && steps.cpr.outputs.pull-request-number
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.cpr.outputs.pull-request-number }}
+        run: gh workflow run preview-build.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR"
 
       - name: Comment — manual edit needed
         if: steps.meta.outputs.skip == 'false' && steps.meta.outputs.type == 'edit' && steps.build.outputs.made_change == 'false'

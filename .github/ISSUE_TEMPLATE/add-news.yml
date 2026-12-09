@@ -12,6 +12,14 @@ body:
 
         **Formatting basics** (for the Body field): `**bold**`, `*italic*`,
         `[link text](https://example.org)`, `## Subheading`, and `- ` for bullet lists.
+
+        **Images in the text:** drag an image into the Body field where it should appear.
+        To place it, add `#left`, `#right` or `#wide` to the end of its link, and a caption
+        in quotes: `![Divers](https://github.com/…/abc123#left "Photo: A. Diver")`. If
+        GitHub inserted an `<img … />` tag instead, add `align="left"` inside it.
+
+        **Callout box:** a line with `> [!NOTE]` followed by `> your text`
+        (also `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`).
   - type: input
     id: title
     attributes:

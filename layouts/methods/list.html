@@ -17,7 +17,7 @@
         <a class="card" href="{{ .RelPermalink }}">
           {{ with .Params.banner }}
           <div class="card__media">
-            <img src="{{ . | relURL }}" alt="">
+            <img src="{{ . | strings.TrimPrefix "/" | relURL }}" alt="">
           </div>
           {{ else }}
           <div class="card__media card__media--placeholder"></div>

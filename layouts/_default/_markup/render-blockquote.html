@@ -1,0 +1,17 @@
+{{- /* github-style callouts, so the same text previews on github and on the site:
+
+       > [!NOTE]
+       > Registration closes 1 March.
+
+     types: note, tip, important, warning, caution. an optional title follows the
+     marker (`> [!TIP] Before you start`). a plain `>` quote is unchanged. */ -}}
+{{- if eq .Type "alert" -}}
+{{- $icons := dict "note" "circle-info" "tip" "lightbulb" "important" "circle-exclamation" "warning" "triangle-exclamation" "caution" "circle-xmark" -}}
+{{- $type  := cond (isset $icons .AlertType) .AlertType "note" -}}
+<aside class="callout callout--{{ $type }}" role="note">
+  <p class="callout__title"><i class="fas fa-{{ index $icons $type }}" aria-hidden="true"></i> {{ with .AlertTitle }}{{ . }}{{ else }}{{ title $type }}{{ end }}</p>
+  {{ .Text }}
+</aside>
+{{- else -}}
+<blockquote>{{ .Text }}</blockquote>
+{{- end -}}

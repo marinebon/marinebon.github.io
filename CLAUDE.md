@@ -219,6 +219,68 @@ URL suffix or an `<img align>` attribute is carried through as `#align`. The scr
 image is never silent (issue #17 lost three while the run stayed green). A placeholder
 summary (`n/a`, `-`, blank) falls back to the opening sentence of the body.
 
+### The content editor (Sveltia CMS at `/admin/`)
+
+A second door into the same review queue, beside the issue forms (which stay: they are
+the intake for Papers' DOI lookup and for one-off submissions). `docs/cms.md` is the
+runbook. Pieces:
+
+- `data/cms.yaml` — the whole CMS configuration, hand-written and schema-validated. It is
+  **not** served as-is: `content/admin/_index.md` (`outputs: [html, json]`) renders
+  `layouts/admin/list.html` (the standalone admin page — no baseof, by design) and
+  `layouts/admin/list.json` → `/admin/index.json`, which fills two sentinels,
+  `[__TAG_OPTIONS__]` (tags in use on editable sections + `data/tags.yaml` values) and
+  `[__PAGE_OPTIONS__]` (every content page, for `related:`), and takes
+  `backend.base_url` / `backend.name` from `params.cms`. So the "a new tag just works" rule
+  holds in the editor too, and a value already in content is always an option (saving can
+  never drop one). There is nothing under `static/admin/`.
+- **A collection is named after the section it edits** — `edit-link.html` (the gated
+  "Edit this page" link → `/admin/#/collections/<section>/entries/<basename>`) and the tag
+  list both derive the editable sections from the collection names.
+- `backend.open_authoring: true` + `publish_mode: editorial_workflow`: anyone with a
+  GitHub account can contribute through a fork + PR; maintainers get branch + PR per
+  entry. Open authoring needs a **classic OAuth app** behind the sign-in Worker
+  (`sveltia-cms-auth`), never a GitHub App.
+- `static/js/cms-components.js` registers the toolbar blocks (Figure → `fig` shortcode,
+  Callout → `> [!NOTE]`, YouTube → `{{< youtube >}}`). Previews must stay **strings** (the
+  CMS sanitizes those); with open authoring anyone can author an entry, so never build
+  preview DOM from field values. `captioned_images: false` keeps the built-in image as
+  plain Markdown (its Title is the caption) instead of raw `<figure>` HTML.
+- The CMS writes image paths **with** a leading slash (`banner: /img/news/x.webp`), so
+  every template that turns `banner`/`image`/`logo` into a URL trims it before `relURL`.
+- `params.cms.version` pins the bundle; `params.cms.enabled` gates the on-page links
+  (off until the Worker exists). `HUGO_PARAMS_CMS_BACKEND=test-repo hugo server` runs the
+  editor with no sign-in for checking a config change — then read the sign-in screen and
+  the console, where Sveltia reports config errors and warnings.
+- Validate `data/cms.yaml` *and* the built `public/admin/index.json` against
+  `https://unpkg.com/@sveltia/cms@<version>/schema/sveltia-cms.json` after editing: the
+  CMS silently ignores a misspelled option.
+
+### Pull-request previews
+
+`docs/previews.md` is the runbook. Two workflows, split on trust:
+`preview-build.yml` (`pull_request` + `workflow_dispatch`, read-only token, **no secrets**)
+runs the pull request's code — a fork's too — and uploads `public/` as the artifact
+`preview-site`; `preview-deploy.yml` (`workflow_run`, holds the Cloudflare token) never
+checks out PR code: it strips what Cloudflare Pages would execute (`_worker.js`,
+`_routes.json`, `_redirects`, `functions/`), adds a noindex `_headers`, uploads to the
+Pages project (`vars.PREVIEW_PROJECT`, default `marinebon-preview`) as branch `pr-<n>`,
+then posts one sticky comment (marker `<!-- preview-deploy -->`) on the PR and on the
+originating issue, plus the `Deploy preview` commit status that `backend.preview_context`
+in `data/cms.yaml` names. Keep these when editing:
+- **The PR is identified from the event, never from the artifact**: for a `pull_request`
+  run, the open PR whose head is the run's `head_repository:head_branch` at `head_sha`;
+  for a manual run, the number in the run title (`run-name` in `preview-build.yml` — the
+  deploy side parses it, so change both together).
+- **Event values reach scripts through `env:`**, never `${{ }}` inside `run:` text (branch
+  names and titles are attacker-controlled on a fork).
+- A PR opened with `GITHUB_TOKEN` raises no `pull_request` event, so
+  `content-from-issue.yml` ends with `gh workflow run preview-build.yml -f pr=<n>`
+  (`workflow_dispatch` is the one event that token may raise; needs `actions: write`).
+- The link check runs **after** the artifact upload so a broken link reddens the check
+  without withholding the preview.
+- No secrets → the deploy side exits at its first step with a notice; nothing fails.
+
 ### Type-aware cards
 
 `layouts/partials/card.html` is a dispatcher that renders the right card for a
@@ -277,6 +339,19 @@ Pagefind, and without `-ignore` the hidden values leak into result excerpts.
   the body already embeds that image) — float right at ≤44% so text wraps beside it
   (`.detail-body` in `layout.css`). Below 900px everything stacks.
 - Markdown allows raw HTML (`unsafe: true` in `hugo.yaml`); icons are Font Awesome 6.
+- **Image placement, captions and callouts are Markdown conventions, not HTML**, shared by
+  hand-written content, the issue forms and the CMS: `![alt](x.jpg#left|#right|#wide)`
+  places an image, a title (`![alt](x.jpg "caption")`) becomes a visible `<figcaption>`,
+  `{{< fig … align="left" >}}` does the same for the shortcode, and `> [!NOTE]`
+  (`TIP`/`IMPORTANT`/`WARNING`/`CAUTION`) renders a callout
+  (`_markup/render-{image,blockquote}.html`, `.placed--*` / `.md-fig` / `.callout` in
+  `components.css`). `wrapStandAloneImageWithinParagraph: false` hands a standalone image
+  to the image hook as a block; the hook writes `<p><img></p>` itself when there is no
+  caption, so the `.detail-body > p:has(> img:only-child)` default float still applies —
+  `:not(.placed)` there exempts an image whose author chose a placement. A *linked* image
+  (`[![a](img)](url)`) also arrives as a block, so `render-link.html` unwraps the `<p>`.
+  After touching either hook, diff a full build against `main` (ignoring the stylesheet
+  fingerprint): existing pages must come out byte-identical.
 - **Internal links must carry the base path.** Production is the root today, so this
   costs nothing to honor and everything to skip if the site ever moves again. The trap:
   `relURL` *drops* the base path on a leading-slash string — `relURL "/methods/x/"`
@@ -301,6 +376,7 @@ Pagefind, and without `-ignore` the hidden values leak into result excerpts.
 
 - `_claude/` — working notes from prior Claude sessions (`notes.md` plus dated
   session logs). Useful background on past changes; not published.
+- `docs/` — maintainer runbooks (`cms.md`, `previews.md`, `feedback.md`). Not published.
 - `tools-review/` — a one-off audit of `marinebon`/`noaa-onms`/`noaa-iea` repos for
   Tools-catalog candidates (`README.md`, `inventory.csv`, screenshots). Ignored by
   Hugo; kept as repo documentation.

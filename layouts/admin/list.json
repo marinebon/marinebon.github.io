@@ -1,0 +1,72 @@
+{{- /* builds the content editor's configuration, /admin/index.json, from data/cms.yaml.
+
+       nothing about the site is typed twice: the tag picker offers every tag in use on an
+       editable section plus every value registered in data/tags.yaml (so a new tag appears
+       here exactly as it appears in the site's filters), the related-pages picker offers
+       every content page, and the sign-in Worker url / backend come from params.cms.
+       values already present in content are always among the options, so opening and
+       saving an entry can never drop one. */ -}}
+{{- $cms      := site.Params.cms | default dict -}}
+{{- $cfg      := hugo.Data.cms -}}
+{{- /* a collection is named after the section it edits (data/cms.yaml), so the names are the editable sections */ -}}
+{{- $editable := slice -}}{{ range $cfg.collections }}{{ $editable = $editable | append .name }}{{ end -}}
+{{- $linkable := slice "network" "working-groups" "methods" "tools" "datasets" "papers" "news" "events" -}}
+
+{{- /* backend: the sign-in worker, or a no-sign-in backend for trying the editor locally */ -}}
+{{- $backend := $cfg.backend -}}
+{{- with $cms.auth_url }}{{ $backend = merge $backend (dict "base_url" .) }}{{ end -}}
+{{- $name := $cms.backend | default "github" -}}
+{{- if ne $name "github" -}}
+  {{- /* `merge` is deep, so drop the github-only keys by rebuilding the map without them */ -}}
+  {{- $rest := dict -}}
+  {{- range $k, $v := $cfg }}{{ if ne $k "backend" }}{{ $rest = merge $rest (dict $k $v) }}{{ end }}{{ end -}}
+  {{- $cfg     = merge $rest (dict "publish_mode" "simple") -}}
+  {{- $backend = dict "name" $name -}}
+{{- end -}}
+{{- $cfg = merge $cfg (dict "backend" $backend) -}}
+
+{{- /* tags: in use on editable sections + registered, ordered by facet (registry order) then label */ -}}
+{{- $facetOrder := dict -}}{{ $facetLabel := dict -}}
+{{- range $i, $f := hugo.Data.tags -}}
+  {{- $facetOrder = merge $facetOrder (dict (lower $f.facet) $i) -}}
+  {{- $facetLabel = merge $facetLabel (dict (lower $f.facet) $f.label) -}}
+{{- end -}}
+{{- $tags := slice -}}
+{{- range where site.RegularPages "Section" "in" $editable }}{{ range .Params.tags }}{{ $tags = $tags | append (string .) }}{{ end }}{{ end -}}
+{{- range hugo.Data.tags }}{{ $f := .facet }}{{ if ne $f "content" }}{{ range .values }}{{ $tags = $tags | append (printf "%s.%v" $f .value) }}{{ end }}{{ end }}{{ end -}}
+{{- $tagRows := slice -}}
+{{- range $tags | uniq -}}
+  {{- $parts := split . "." -}}
+  {{- if ge (len $parts) 2 -}}
+    {{- $facet := index $parts 0 -}}
+    {{- $value := strings.TrimPrefix (printf "%s." $facet) . -}}
+    {{- $flab  := index $facetLabel (lower $facet) | default (humanize $facet) -}}
+    {{- $label := printf "%s: %s" $flab (partial "tag-label.html" (dict "facet" $facet "value" $value)) -}}
+    {{- $key   := printf "%03d %s %s" (index $facetOrder (lower $facet) | default 999) (lower $label) . -}}
+    {{- $tagRows = $tagRows | append (dict "key" $key "label" $label "value" .) -}}
+  {{- end -}}
+{{- end -}}
+{{- $tagOpts := slice -}}
+{{- range sort $tagRows "key" }}{{ $tagOpts = $tagOpts | append (dict "label" .label "value" .value) }}{{ end -}}
+
+{{- /* related pages: every content page by its logical path, plus any path already used */ -}}
+{{- $sectionLabel := dict "network" "Network" "working-groups" "Working group" "methods" "Method" "tools" "Tool" "datasets" "Dataset" "papers" "Paper" "news" "News" "events" "Event" -}}
+{{- $pageRows := slice -}}{{ $known := slice -}}
+{{- range where site.RegularPages "Section" "in" $linkable -}}
+  {{- $label := printf "%s: %s" (index $sectionLabel .Section) .Title -}}
+  {{- $pageRows = $pageRows | append (dict "key" (lower $label) "sec" .Section "label" $label "value" .Path) -}}
+  {{- $known = $known | append .Path -}}
+{{- end -}}
+{{- range site.RegularPages }}{{ range .Params.related }}{{ $p := string . }}{{ if not (in $known $p) }}
+  {{- $pageRows = $pageRows | append (dict "key" (printf "zz %s" $p) "sec" "" "label" $p "value" $p) -}}
+  {{- $known = $known | append $p -}}
+{{- end }}{{ end }}{{ end -}}
+{{- $pageOpts := slice -}}
+{{- range $sec := $linkable | append "" -}}
+  {{- range sort (where $pageRows "sec" $sec) "key" }}{{ $pageOpts = $pageOpts | append (dict "label" .label "value" .value) }}{{ end -}}
+{{- end -}}
+
+{{- $json := $cfg | jsonify -}}
+{{- $json  = replace $json `["__TAG_OPTIONS__"]`  ($tagOpts  | jsonify) -}}
+{{- $json  = replace $json `["__PAGE_OPTIONS__"]` ($pageOpts | jsonify) -}}
+{{- $json -}}

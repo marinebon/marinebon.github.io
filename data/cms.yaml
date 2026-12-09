@@ -1,0 +1,302 @@
+# yaml-language-server: $schema=https://unpkg.com/@sveltia/cms/schema/sveltia-cms.json
+#
+# Sveltia CMS configuration — the content editor served at /admin/.
+#
+# This file is not served as-is. layouts/admin/list.json turns it into /admin/index.json
+# at build time and fills in what must follow the site rather than be typed twice:
+#
+#   [__TAG_OPTIONS__]    every tag in use + every value registered in data/tags.yaml,
+#                        labelled "Topic: Research" — so a new tag shows up here the same
+#                        way it shows up in the site's filters, with no edit to this file
+#   [__PAGE_OPTIONS__]   every content page, for the `related:` picker
+#   backend.base_url     params.cms.auth_url in hugo.yaml (the sign-in Worker)
+#   backend.name         params.cms.backend (HUGO_PARAMS_CMS_BACKEND=test-repo tries the
+#                        editor locally with no sign-in and no repository)
+#
+# Front-matter keys with no field below (aliases, lat/lng, footprint, pipeline, guide, …)
+# are left untouched when an entry is saved; only list a key here to make it editable.
+#
+# The issue forms (.github/ISSUE_TEMPLATE) stay the intake for Papers (DOI lookup) and
+# for one-off submissions; Datasets are harvested. Neither is a collection here.
+
+backend:
+  name: github
+  repo: marinebon/marinebon.github.io
+  branch: main
+  # anyone with a GitHub account may contribute: without write access the CMS works in the
+  # contributor's fork and opens a pull request. this needs a classic OAuth app behind the
+  # sign-in Worker (a GitHub App cannot be installed on each fork).
+  open_authoring: true
+  auth_scope: public_repo
+  # the commit status that carries a pull request's preview address, posted by
+  # .github/workflows/preview-deploy.yml; the editor's "View Preview" reads it
+  preview_context: Deploy preview
+
+# every save is a branch + pull request; a maintainer merges to publish
+publish_mode: editorial_workflow
+
+site_url: https://marinebon.org
+display_url: https://marinebon.org
+app_title: MBON content editor
+logo:
+  src: /img/logos/mbon-logo-small.png
+
+media_folder: /static/img
+public_folder: /img
+media_libraries:
+  all:
+    transformations:
+      # a phone photo is several MB; store it as a 2000px webp instead
+      raster_image: { format: webp, quality: 85, width: 2000, height: 2000 }
+
+slug:
+  encoding: ascii
+  clean_accents: true
+  maxlength: 80
+
+output:
+  omit_empty_optional_fields: true
+
+field_defaults:
+  richtext:
+    modes: [rich_text, raw]
+    # the built-in image stays plain markdown — its Title is the caption and a #left /
+    # #right / #wide suffix on its source places it (render-image.html). the fig, callout
+    # and youtube components are registered in static/js/cms-components.js.
+    captioned_images: false
+    editor_components: [image, fig, callout, youtube, person, code-block, table, hr]
+
+collections:
+  # ── news ────────────────────────────────────────────────────────────────────
+  - name: news
+    label: News
+    label_singular: News post
+    icon: newspaper
+    description: News posts and updates from across the network.
+    folder: /content/news
+    extension: md
+    format: yaml-frontmatter
+    create: true
+    media_folder: /static/img/news
+    public_folder: /img/news
+    preview_path: news/{{slug}}/
+    summary: '{{title}}'
+    sortable_fields:
+      fields: [date, title]
+      default: { field: date, direction: descending }
+    fields:
+      - { name: title, label: Title, widget: string }
+      - &date
+        name: date
+        label: Date
+        widget: datetime
+        type: date
+        hint: Publication date.
+      - &summary
+        name: summary
+        label: Summary
+        widget: text
+        hint: One or two sentences shown on cards and in search results.
+      - name: banner
+        label: Banner image
+        widget: image
+        required: false
+        hint: Shown across the top of the post and on its card.
+      - { name: author, label: Author, widget: string, required: false }
+      - &tags
+        name: tags
+        label: Tags
+        widget: select
+        multiple: true
+        required: false
+        options: [__TAG_OPTIONS__]
+        hint: Used by the site's filters and search. Type to find one.
+      - &related
+        name: related
+        label: Related pages
+        widget: select
+        multiple: true
+        required: false
+        options: [__PAGE_OPTIONS__]
+        hint: Specific pages to link from this one; the link shows on both pages.
+      - &body
+        name: body
+        label: Body
+        widget: richtext
+        required: false
+
+  # ── events ──────────────────────────────────────────────────────────────────
+  - name: events
+    label: Events
+    label_singular: Event
+    icon: event
+    description: Meetings, workshops and webinars. A date in the future lists the event as upcoming.
+    folder: /content/events
+    extension: md
+    format: yaml-frontmatter
+    create: true
+    media_folder: /static/img/events
+    public_folder: /img/events
+    preview_path: events/{{slug}}/
+    summary: '{{title}}'
+    sortable_fields:
+      fields: [date, title]
+      default: { field: date, direction: descending }
+    fields:
+      - { name: title, label: Title, widget: string }
+      - { name: date, label: Start date, widget: datetime, type: date }
+      - { name: end_date, label: End date, widget: datetime, type: date, required: false }
+      - name: date_display
+        label: Date as shown
+        widget: string
+        required: false
+        hint: Optional wording to show instead of the dates, e.g. "Spring 2027".
+      - { name: location, label: Location, widget: string, required: false }
+      - name: event_url
+        label: Event link
+        widget: string
+        type: url
+        required: false
+      - *summary
+      - *tags
+      - *related
+      - *body
+
+  # ── tools ───────────────────────────────────────────────────────────────────
+  - name: tools
+    label: Tools
+    label_singular: Tool
+    icon: construction
+    description: Portals, apps, packages, protocols and other products.
+    folder: /content/tools
+    extension: md
+    format: yaml-frontmatter
+    create: true
+    media_folder: /static/img/tools
+    public_folder: /img/tools
+    preview_path: tools/{{slug}}/
+    summary: '{{title}}'
+    sortable_fields:
+      fields: [title, weight]
+      default: { field: title, direction: ascending }
+    fields:
+      - { name: title, label: Title, widget: string }
+      - *summary
+      - name: image
+        label: Screenshot or logo
+        widget: image
+        required: false
+        hint: Shown on the tool's card and at the top of its page.
+      - name: links
+        label: Links
+        label_singular: Link
+        widget: list
+        required: false
+        summary: '{{label}}'
+        fields:
+          - { name: label, label: Label, widget: string }
+          - { name: url, label: URL, widget: string, type: url }
+          - name: primary
+            label: Main button
+            widget: boolean
+            required: false
+            hint: Turn on for the one link shown as the main button.
+      - { name: built_by, label: Built by, widget: string, required: false }
+      - { name: built_by_url, label: Builder's website, widget: string, type: url, required: false }
+      - name: weight
+        label: Sort weight
+        widget: number
+        value_type: int
+        default: 99
+        required: false
+        hint: Lower numbers sort first. Leave at 99 unless a maintainer says otherwise.
+      - *tags
+      - *related
+      - *body
+
+  # ── network nodes ───────────────────────────────────────────────────────────
+  # create is off: a new node also needs lat/lng/footprint for the globe, which a
+  # maintainer adds by hand (those keys are kept as they are when a node is edited here)
+  - name: network
+    label: Network nodes
+    label_singular: Network node
+    icon: public
+    description: Regional and national MBON nodes.
+    folder: /content/network
+    extension: md
+    format: yaml-frontmatter
+    create: false
+    media_folder: /static/img/network
+    public_folder: /img/network
+    preview_path: network/{{slug}}/
+    summary: '{{title}}'
+    fields:
+      - { name: title, label: Title, widget: string }
+      - *summary
+      - { name: banner, label: Banner image, widget: image, required: false }
+      - { name: since, label: Active since, widget: string, required: false }
+      - &people
+        name: pi
+        label: Principal investigators
+        label_singular: Person
+        widget: list
+        required: false
+        summary: '{{name}}'
+        fields:
+          - { name: name, label: Name, widget: string }
+          - { name: org, label: Organization, widget: string, required: false }
+          - { name: url, label: Personal page, widget: string, type: url, required: false }
+          - { name: org_url, label: Organization website, widget: string, type: url, required: false }
+      - <<: *people
+        name: co_investigators
+        label: Co-investigators
+      - *tags
+      - *related
+      - *body
+
+  # ── working groups ──────────────────────────────────────────────────────────
+  - name: working-groups
+    label: Working groups
+    label_singular: Working group
+    icon: groups
+    folder: /content/working-groups
+    extension: md
+    format: yaml-frontmatter
+    create: false
+    media_folder: /static/img/working-groups
+    public_folder: /img/working-groups
+    preview_path: working-groups/{{slug}}/
+    summary: '{{title}}'
+    fields:
+      - { name: title, label: Title, widget: string }
+      - *summary
+      - { name: banner, label: Banner image, widget: image, required: false }
+      - { name: logo, label: Logo, widget: image, required: false }
+      - { name: since, label: Active since, widget: string, required: false }
+      - <<: *people
+        name: leads
+        label: Leads
+      - *tags
+      - *related
+      - *body
+
+  # ── methods ─────────────────────────────────────────────────────────────────
+  - name: methods
+    label: Methods
+    label_singular: Method
+    icon: science
+    folder: /content/methods
+    extension: md
+    format: yaml-frontmatter
+    create: false
+    media_folder: /static/img/methods
+    public_folder: /img/methods
+    preview_path: methods/{{slug}}/
+    summary: '{{title}}'
+    fields:
+      - { name: title, label: Title, widget: string }
+      - *summary
+      - { name: banner, label: Banner image, widget: image, required: false }
+      - *tags
+      - *related
+      - *body

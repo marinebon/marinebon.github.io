@@ -1,0 +1,11 @@
+{{- /* returns the site stylesheet as one fingerprinted resource: every @import listed in
+       styles.css bundled into a single file, so the browser cache busts whenever any CSS
+       changes and styles.css stays the single source of cascade order. used by head.html
+       and by the content editor's preview pane (layouts/admin/list.html). */ -}}
+{{- $manifest := readFile "static/css/styles.css" -}}
+{{- $css := "" -}}
+{{- range findRE `@import "[^"]+"` $manifest -}}
+  {{- $rel := replaceRE `@import "([^"]+)"` "$1" . -}}
+  {{- $css = printf "%s\n%s" $css (readFile (printf "static/css/%s" $rel)) -}}
+{{- end -}}
+{{- return (resources.FromString "css/styles.css" $css | fingerprint) -}}

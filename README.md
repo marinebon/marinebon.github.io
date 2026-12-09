@@ -175,10 +175,36 @@ Issue Form  ──►  content-from-issue.yml  ──►  scripts/issue_to_conte
 Basic Markdown for the body fields: `**bold**`, `*italic*`,
 `[link](https://example.org)`, `## Subheading`, and `- ` for bullet lists.
 
+Three things go beyond basic Markdown, and work the same in an issue form, in a
+content file, and in the CMS:
+
+| To get | Write |
+|---|---|
+| an image beside the text | `![Divers](img/news/x.jpg#left)` or `#right` |
+| an image across the column | `![Divers](img/news/x.jpg#wide)` |
+| a caption under an image | `![Divers](img/news/x.jpg "Photo: A. Diver")` |
+| a callout box | `> [!NOTE]` on one line, then `> your text` (also `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) |
+
+In an issue form the image link is the one GitHub inserts when you drag a file
+in: add the `#left` / caption to it. If GitHub inserted an `<img … />` tag
+instead, add `align="left"` (and `title="caption"`) inside the tag.
+
+### Write in the content editor
+
+`https://marinebon.org/admin/` is a rich-text editor for news, events, tools, network
+nodes, working groups and methods: a form for the page's details, a toolbar for the
+body, images dropped where they belong, and buttons for a placed **Figure**, a
+**Callout** and a **YouTube** video. Sign in with GitHub. Without write access your
+work is saved to your own fork and **Send for Review** opens the pull request; a
+maintainer merges it. Papers still go through the **Add a paper** form. Setup,
+day-to-day use and maintenance are in [`docs/cms.md`](docs/cms.md).
+
 ### Edit an existing page
 
 On any content page, use the bar at the bottom:
 
+- **Edit this page** — opens the page in the content editor (shown once the
+  editor's sign-in is set up; see `docs/cms.md`).
 - **✏️ Suggest an edit** — opens an issue pre-filled with the page's location;
   describe the change in plain language (or paste a full replacement inside a
   ```` ```markdown ```` block to have it applied automatically).
@@ -199,6 +225,18 @@ same PR (the branch name is stable: `content/<type>-issue-<n>`). To rebuild a PR
 without touching the issue, run **Actions → Content from issue → Run workflow**
 with the issue number. The PR body and the bot's comment say how many images were
 imported (`Imported 3 of 3 images.`); a ⚠️ there means one could not be downloaded.
+
+### Pull-request previews
+
+Each pull request, whether it comes from an issue form, the content editor or a
+branch, is built and published at its own address
+(`https://pr-<number>.marinebon-preview.pages.dev`). The link, with direct links to the
+pages the pull request touches, is posted as a comment on the pull request and on the
+issue it came from, and is removed when the pull request closes. Rebuild one by hand
+with Actions → **Preview build** → Run workflow. Setup (a free Cloudflare Pages project
+and two repository secrets) and what to watch for are in
+[`docs/previews.md`](docs/previews.md); until that is done the workflows run and do
+nothing.
 
 ### Running the scripts by hand
 

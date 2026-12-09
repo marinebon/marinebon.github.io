@@ -14,7 +14,7 @@
         {{ range sort site.RegularPages "Params.since" }}
           {{ if eq .Section "working-groups" }}
           <div class="feature-row">
-            {{ with .Params.logo }}<img src="{{ . | relURL }}" alt="{{ $.Title }}" style="height:56px;object-fit:contain;margin-bottom:var(--space-3);">{{ end }}
+            {{ with .Params.logo }}<img src="{{ . | strings.TrimPrefix "/" | relURL }}" alt="{{ $.Title }}" style="height:56px;object-fit:contain;margin-bottom:var(--space-3);">{{ end }}
             <div>
               <h3 style="margin:0 0 var(--space-2);"><a href="{{ .RelPermalink }}" style="color:var(--text-heading);text-decoration:none;">{{ .Title }}</a></h3>
               <p style="color:var(--text-body);font-size:var(--text-sm);margin:0 0 var(--space-3);">{{ .Params.summary }}</p>
