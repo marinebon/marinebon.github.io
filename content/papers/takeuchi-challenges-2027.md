@@ -1,28 +1,26 @@
-\---
-
+---
 title: Challenges and Ways Forward for Implementing Essential Biodiversity and Ecosystem
 Service Variables in Asia
 authors:
-
-* Yayoi Takeuchi
-* Jamie M. Kass
-* Lea Végh
-* Amit Kumar Batar
-* Nyein Chan
-* Alice C. Hughes
-* Adriano C. Lima
-* Rick C. Leong
-* Kyung Ah Koo
-* Chanho Park
-* Severino G. Salmo III
-* Suttikarn Sutti
-* Nantida Sutummawong
-* Yongyut Trisurat
+- Yayoi Takeuchi
+- Jamie M. Kass
+- Lea Végh
+- Amit Kumar Batar
+- Nyein Chan
+- Alice C. Hughes
+- Adriano C. Lima
+- Rick C. Leong
+- Kyung Ah Koo
+- Chanho Park
+- Severino G. Salmo III
+- Suttikarn Sutti
+- Nantida Sutummawong
+- Yongyut Trisurat
 date: '2027-01-01'
 year: 2027
 journal: Ecological Research
 doi: 10.1111/1440-1703.70163
-paper\_url: https://doi.org/10.1111/1440-1703.70163
+paper url: https://doi.org/10.1111/1440-1703.70163
 abstract: 'Essential biodiversity variables (EBVs) and essential ecosystem service variables
 (EESVs) were developed to provide standardized frameworks to link biodiversity and
 ecosystem observations and to provide policy-relevant indicators. However, their
@@ -46,9 +44,7 @@ production landscapes and urban green spaces. To promote EBV-based monitoring in
 Asia, we need to strengthen regional partnerships, data networks, and capacity building,
 which should advance biodiversity monitoring across the region.'
 tags:
-* year.2027
+- year.2027
 related:
-* /network/asia-pacific-mbon/
-
-\---
-
+- /network/asia-pacific-mbon/
+---
