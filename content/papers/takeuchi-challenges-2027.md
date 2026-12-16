@@ -1,6 +1,5 @@
 ---
-title: Challenges and Ways Forward for Implementing Essential Biodiversity and Ecosystem
-Service Variables in Asia
+title: Challenges and Ways Forward for Implementing Essential Biodiversity and Ecosystem Service Variables in Asia
 authors:
 - Yayoi Takeuchi
 - Jamie M. Kass
